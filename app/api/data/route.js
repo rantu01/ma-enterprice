@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { validateInvestmentAmount } from "@/lib/investment-utils";
 import { ObjectId } from "mongodb";
 
 function toClient(item) {
@@ -46,6 +47,10 @@ export async function POST(request) {
     }
 
     const body = await request.json();
+    if (collection === "investments") {
+      const amountError = validateInvestmentAmount(body?.amount);
+      if (amountError) return Response.json({ error: amountError }, { status: 400 });
+    }
     const { db } = await connectDB();
 
     const result = await db.collection(collection).insertOne({
@@ -83,6 +88,10 @@ export async function PUT(request) {
     const { db } = await connectDB();
 
     const { id: _ignored, _id: _ignored2, ...updateData } = body;
+    if (collection === "investments" && Object.prototype.hasOwnProperty.call(updateData, "amount")) {
+      const amountError = validateInvestmentAmount(updateData.amount);
+      if (amountError) return Response.json({ error: amountError }, { status: 400 });
+    }
     updateData.updatedAt = new Date();
 
     const result = await db

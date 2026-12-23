@@ -19,6 +19,13 @@ const transactionTypeMap = {
   profit: { variant: "active", label: "Profit" },
 };
 
+function formatTransactionAmount(value) {
+  const amount = Number(value) || 0;
+  return amount < 0
+    ? `৳-${Math.abs(amount).toLocaleString()}`
+    : `+৳${amount.toLocaleString()}`;
+}
+
 export default function AccountsPage() {
   const { addToast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -60,14 +67,14 @@ export default function AccountsPage() {
     id: inv.id,
     type: "investment",
     description: inv.name || inv.investor || "Investment",
-    amount: `+৳${(Number(inv.amount) || 0).toLocaleString()}`,
+    amount: formatTransactionAmount(inv.amount),
     date: inv.date,
     status: inv.status || "—",
   })).concat(deposits.map((dep) => ({
     id: dep.id,
     type: "deposit",
     description: dep.description || dep.type,
-    amount: `+৳${(Number(dep.amount) || 0).toLocaleString()}`,
+    amount: formatTransactionAmount(dep.amount),
     date: dep.date,
     status: dep.status,
   })));

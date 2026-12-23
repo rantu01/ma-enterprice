@@ -1,4 +1,5 @@
 import { connectDB } from "@/lib/mongodb";
+import { validateInvestmentAmount } from "@/lib/investment-utils";
 import { ObjectId } from "mongodb";
 
 export async function GET(request, { params }) {
@@ -47,6 +48,10 @@ export async function PUT(request, { params }) {
     const { db } = await connectDB();
 
     const { id: _, _id: __, ...updateData } = body;
+    if (collection === "investments" && Object.prototype.hasOwnProperty.call(updateData, "amount")) {
+      const amountError = validateInvestmentAmount(updateData.amount);
+      if (amountError) return Response.json({ error: amountError }, { status: 400 });
+    }
     updateData.updatedAt = new Date();
 
     const result = await db.collection(collection).updateOne(

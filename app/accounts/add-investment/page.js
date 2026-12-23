@@ -13,6 +13,7 @@ import DataTable from "@/components/ui/DataTable";
 import Modal from "@/components/ui/Modal";
 import Skeleton from "@/components/ui/Skeleton";
 import { useToast } from "@/components/contexts/ToastContext";
+import { validateInvestmentAmount } from "@/lib/investment-utils";
 import { TrendingUp, Pencil, Trash2, Users, Plus } from "lucide-react";
 
 const ITEMS_PER_PAGE = 8;
@@ -46,6 +47,7 @@ export default function AddInvestmentPage() {
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [editErrors, setEditErrors] = useState({});
   const [showEditModal, setShowEditModal] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleting, setDeleting] = useState(null);
@@ -108,7 +110,8 @@ export default function AddInvestmentPage() {
     if (!formData.date) e.date = "Date is required.";
     if (!formData.investorId) e.investorId = "Please select an investor.";
     else if (!investorById[String(formData.investorId)]) e.investorId = "Selected investor no longer exists.";
-    if (!formData.amount || parseFloat(formData.amount) <= 0) e.amount = "Amount must be greater than 0.";
+    const amountError = validateInvestmentAmount(formData.amount);
+    if (amountError) e.amount = amountError;
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -286,16 +289,21 @@ export default function AddInvestmentPage() {
   const paginated = filtered.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
 
   const handleSaveEdit = async () => {
+    const amountError = validateInvestmentAmount(editing?.amount);
+    if (amountError) {
+      setEditErrors({ amount: amountError });
+      return;
+    }
     setSavingEdit(true);
     try {
       const res = await fetch(`/api/data?id=${editing.id}&collection=investments`, {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(editing),
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...editing, amount: Number(editing.amount) }),
       });
       if (res.ok) {
         const data = await res.json();
         const updated = data.data || editing;
         setInvestments((prev) => prev.map((x) => (x.id === editing.id ? { ...x, ...updated } : x)));
-        setShowEditModal(false); setEditing(null);
+        setShowEditModal(false); setEditing(null); setEditErrors({});
         addToast({ type: "success", title: "Investment Updated", message: "Investment has been updated." });
       } else addToast({ type: "error", title: "Error", message: "Failed to update investment." });
     } catch { addToast({ type: "error", title: "Error", message: "Something went wrong." }); }
@@ -318,6 +326,7 @@ export default function AddInvestmentPage() {
   const openEditInvestment = (row) => {
     const invId = row.investorId && investorById[String(row.investorId)] ? String(row.investorId) : "";
     setEditing({ ...row, investorId: invId });
+    setEditErrors({});
     setShowEditModal(true);
   };
 
@@ -372,7 +381,7 @@ export default function AddInvestmentPage() {
                 <Select options={investorOptions} value={formData.investorId} onChange={(e) => handleChange("investorId", e.target.value)} placeholder={investors.length === 0 ? "Add an investor below first" : "Select investor"} error={!!errors.investorId} id="investment-investor" />
               </FormField>
               <FormField label="Amount" error={errors.amount} id="investment-amount" required>
-                <Input id="investment-amount" type="number" min="0" step="0.01" placeholder="Enter amount" value={formData.amount} onChange={(e) => handleChange("amount", e.target.value)} error={!!errors.amount} required />
+                <Input id="investment-amount" type="number" step="0.01" placeholder="Enter amount" value={formData.amount} onChange={(e) => handleChange("amount", e.target.value)} error={!!errors.amount} required />
               </FormField>
               <FormField label="Note" id="investment-note">
                 <Textarea id="investment-note" placeholder="Note (optional)" rows={2} value={formData.notes} onChange={(e) => handleChange("notes", e.target.value)} />
@@ -462,15 +471,17 @@ export default function AddInvestmentPage() {
         <p className="text-sm text-[var(--color-ink-2)]">Are you sure you want to delete investor <strong>{deletingInvestor?.name}</strong>? This action cannot be undone.</p>
       </Modal>
 
-      <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditing(null); }} title="Edit Investment"
-        footer={<><Button variant="secondary" onClick={() => { setShowEditModal(false); setEditing(null); }}>Cancel</Button><Button onClick={handleSaveEdit} loading={savingEdit}>Save Changes</Button></>}>
+      <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditing(null); setEditErrors({}); }} title="Edit Investment"
+        footer={<><Button variant="secondary" onClick={() => { setShowEditModal(false); setEditing(null); setEditErrors({}); }}>Cancel</Button><Button onClick={handleSaveEdit} loading={savingEdit}>Save Changes</Button></>}>
         {editing && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField label="Investor" id="edit-inv-investor">
               <Select options={investorOptions} value={editing.investorId || ""} onChange={(e) => handleEditInvestorChange(e.target.value)} placeholder="Select investor" id="edit-inv-investor" />
             </FormField>
             <FormField label="Date" id="edit-inv-date"><Input type="date" value={editing.date || ""} onChange={(e) => setEditing((p) => ({ ...p, date: e.target.value }))} /></FormField>
-            <FormField label="Amount" id="edit-inv-amount"><Input type="number" min="0" step="0.01" value={editing.amount || ""} onChange={(e) => setEditing((p) => ({ ...p, amount: parseFloat(e.target.value) || 0 }))} /></FormField>
+            <FormField label="Amount" error={editErrors.amount} id="edit-inv-amount" required>
+              <Input type="number" step="0.01" value={editing.amount ?? ""} error={!!editErrors.amount} onChange={(e) => { const amount = e.target.value; setEditing((p) => ({ ...p, amount })); if (editErrors.amount) setEditErrors({}); }} />
+            </FormField>
             <FormField label="Note" id="edit-inv-note"><Input value={editing.notes || ""} onChange={(e) => setEditing((p) => ({ ...p, notes: e.target.value }))} /></FormField>
             <FormField label="Name (legacy)" id="edit-inv-name"><Input value={editing.name || ""} onChange={(e) => setEditing((p) => ({ ...p, name: e.target.value }))} /></FormField>
             <FormField label="Category (legacy)" id="edit-inv-cat"><Select options={categoryOptions} value={editing.category || ""} onChange={(e) => setEditing((p) => ({ ...p, category: e.target.value }))} /></FormField>
